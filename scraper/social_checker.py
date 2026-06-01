@@ -1,4 +1,4 @@
-import requests
+import aiohttp
 from bs4 import BeautifulSoup
 
 
@@ -14,17 +14,19 @@ SOCIAL_PLATFORMS = {
 
 class SocialChecker:
     """
-    Scrapes a business website to detect linked social media profiles.
+    Async scraper that visits a business website to detect linked social media profiles.
     Falls back gracefully if the website is unreachable or missing.
     """
 
     HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LimbuAI-Bot/1.0)"}
 
-    def check(self, website_url: str) -> dict:
+    async def check(self, session: aiohttp.ClientSession, website_url: str) -> dict:
         """
-        Visit the business website and scan all anchor tags for social media links.
+        Async visit the business website and scan all anchor tags for social media links.
+        Uses the shared aiohttp session for efficient connection reuse.
 
         Args:
+            session:     Shared aiohttp ClientSession.
             website_url: The website URL from the GMB profile.
 
         Returns:
@@ -32,20 +34,24 @@ class SocialChecker:
         """
         # Initialize all platforms as not found
         result = {platform: False for platform in SOCIAL_PLATFORMS}
-        result["social_media_count"]    = 0
+        result["social_media_count"]     = 0
         result["social_platforms_found"] = ""
 
-        # Skip if no website is available
+        # Skip if no website available
         if not website_url:
             return result
 
         try:
-            response = requests.get(
-                website_url, headers=self.HEADERS, timeout=8
-            )
-            soup = BeautifulSoup(response.text, "html.parser")
+            async with session.get(
+                website_url,
+                headers=self.HEADERS,
+                timeout=aiohttp.ClientTimeout(total=8)
+            ) as response:
+                html = await response.text()
 
+            soup = BeautifulSoup(html, "html.parser")
             found = []
+
             for tag in soup.find_all("a", href=True):
                 href = tag["href"].lower()
                 for platform, domain in SOCIAL_PLATFORMS.items():

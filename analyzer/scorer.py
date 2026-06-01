@@ -1,14 +1,14 @@
 from config.settings import (
     MIN_REVIEWS_THRESHOLD,
     MIN_RATING_THRESHOLD,
-    REPLY_RATE_THRESHOLD,
 )
 
 
 class Scorer:
     """
-    Assigns a priority score (1–10) to each lead based on GMB weakness signals.
+    Assigns a priority score (1-10) to each lead based on GMB weakness signals.
     Higher score means weaker GMB profile = better sales opportunity for Limbu AI.
+    Note: Review reply rate excluded — not available in SerpAPI free tier.
     """
 
     def score(self, lead: dict) -> int:
@@ -36,10 +36,6 @@ class Scorer:
 
         # --- Website presence (1 point) ---
         if not lead.get("has_website"):
-            score += 1
-
-        # --- Review reply rate (1 point) ---
-        if lead.get("reply_rate", 0) < REPLY_RATE_THRESHOLD:
             score += 1
 
         # --- Photo count (1 point) ---
