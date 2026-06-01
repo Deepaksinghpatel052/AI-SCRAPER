@@ -14,7 +14,7 @@ LOCATION_LAT = 23.2673
 LOCATION_LNG = 77.4586
 
 # Search radius in meters
-RADIUS = 10000
+RADIUS = 5000
 
 # Business categories to search for leads
 SEARCH_CATEGORIES = [
@@ -35,7 +35,7 @@ SEARCH_CATEGORIES = [
 ]
 
 # Thresholds for identifying weak GMB profiles
-MIN_REVIEWS_THRESHOLD = 25       # Businesses with fewer reviews are weak targets
+MIN_REVIEWS_THRESHOLD = 20       # Businesses with fewer reviews are weak targets
 MIN_RATING_THRESHOLD = 3.8       # Businesses with lower rating need reputation help
 
 # Maximum results to fetch per category

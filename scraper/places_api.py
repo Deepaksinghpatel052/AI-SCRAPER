@@ -1,48 +1,55 @@
-import asyncio
 import aiohttp
-from config.settings import SERPAPI_KEY, MAX_RESULTS_PER_CATEGORY
+from config.settings import SERPAPI_KEY
 
 
 class PlacesAPI:
     """
     Fetches nearby businesses using SerpAPI's Google Maps search.
-    Uses async HTTP requests for non-blocking I/O.
+    Accepts lat/lng and max_results dynamically from the UI form.
     Free tier provides 100 searches/month — no billing required.
     """
 
     SERPAPI_URL = "https://serpapi.com/search"
 
+    def __init__(self, lat: float, lng: float, max_results: int):
+        self.lat         = lat
+        self.lng         = lng
+        self.max_results = max_results
+
     async def search(self, session: aiohttp.ClientSession, category: str, location: str, radius: int) -> list:
         """
-        Async search for businesses by category in a given location using SerpAPI.
-        Uses a shared aiohttp session for connection pooling efficiency.
-        Returns a list of business dictionaries with GMB data included.
+        Async search for businesses by category using SerpAPI Google Maps engine.
+        Uses the shared aiohttp session for connection pooling efficiency.
         """
         params = {
             "engine":  "google_maps",
             "q":       f"{category} in {location}",
+            "ll":      f"@{self.lat},{self.lng},14z",
             "type":    "search",
             "api_key": SERPAPI_KEY,
-            "num":     MAX_RESULTS_PER_CATEGORY,
+            "num":     self.max_results,
         }
 
         try:
-            async with session.get(self.SERPAPI_URL, params=params, timeout=aiohttp.ClientTimeout(total=15)) as response:
+            async with session.get(
+                self.SERPAPI_URL,
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=15)
+            ) as response:
                 data = await response.json()
         except Exception as e:
-            print(f"  ⚠️  SerpAPI request failed: {e}")
+            print(f"  SerpAPI request failed: {e}")
             return []
 
         if "error" in data:
-            print(f"  ⚠️  SerpAPI Error: {data['error']}")
+            print(f"  SerpAPI Error: {data['error']}")
             return []
 
         results = []
         for place in data.get("local_results", []):
-            website   = place.get("website", "")
-            phone     = place.get("phone", "")
-            hours_info = place.get("hours", "")
-            thumbnail  = place.get("thumbnail", "")
+            website  = place.get("website", "")
+            phone    = place.get("phone", "")
+            thumbnail = place.get("thumbnail", "")
 
             results.append({
                 "place_id":      place.get("place_id", place.get("data_id", "")),
@@ -54,7 +61,7 @@ class PlacesAPI:
                 "website":       website,
                 "has_phone":     bool(phone),
                 "phone":         phone,
-                "has_hours":     bool(hours_info),
+                "has_hours":     bool(place.get("hours", "")),
                 "photo_count":   1 if thumbnail else 0,
                 "gmb_url":       place.get("links", {}).get("directions", ""),
                 "types":         place.get("type", ""),
@@ -62,4 +69,4 @@ class PlacesAPI:
                 "raw_reviews":   place.get("reviews_results", {}).get("reviews", []),
             })
 
-        return results[:MAX_RESULTS_PER_CATEGORY]
+        return results[:self.max_results]

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Limbu AI — Lead Scraper</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-dot"></span>
+        <span class="logo-text">Limbu AI <span class="logo-sub">Lead Scraper</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Settings Form -->
+    <section class="card" id="settings-section">
+      <h2 class="card-title">Search Settings</h2>
+
+      <div class="form-grid">
+
+        <div class="form-group full-width">
+          <label for="location">Location</label>
+          <input type="text" id="location" value="Gwalior, Madhya Pradesh, India" placeholder="City, State, Country">
+        </div>
+
+        <div class="form-group">
+          <label for="location_lat">Latitude</label>
+          <input type="number" id="location_lat" value="26.2183" step="0.0001">
+        </div>
+
+        <div class="form-group">
+          <label for="location_lng">Longitude</label>
+          <input type="number" id="location_lng" value="78.1828" step="0.0001">
+        </div>
+
+        <div class="form-group">
+          <label for="radius">Radius (meters)</label>
+          <input type="number" id="radius" value="5000" min="500" max="50000" step="500">
+        </div>
+
+        <div class="form-group">
+          <label for="max_results">Max results per category</label>
+          <input type="number" id="max_results" value="20" min="1" max="100">
+        </div>
+
+        <div class="form-group full-width">
+          <label>Business Categories</label>
+          <div class="checkbox-grid">
+            {% for cat in categories %}
+            <label class="checkbox-item">
+              <input type="checkbox" name="category" value="{{ cat }}" checked>
+              <span>{{ cat }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+      </div>
+
+      <button class="btn-primary" id="start-btn" onclick="startScrape()">
+        <span id="btn-text">Start Scraping</span>
+        <span id="btn-spinner" class="spinner hidden"></span>
+      </button>
+    </section>
+
+    <!-- Progress Section -->
+    <section class="card hidden" id="progress-section">
+      <div class="progress-header">
+        <h2 class="card-title">Live Progress</h2>
+        <div class="stats-row">
+          <div class="stat">
+            <span class="stat-num" id="count-total">0</span>
+            <span class="stat-label">Total</span>
+          </div>
+          <div class="stat high">
+            <span class="stat-num" id="count-high">0</span>
+            <span class="stat-label">High</span>
+          </div>
+          <div class="stat medium">
+            <span class="stat-num" id="count-medium">0</span>
+            <span class="stat-label">Medium</span>
+          </div>
+          <div class="stat low">
+            <span class="stat-num" id="count-low">0</span>
+            <span class="stat-label">Low</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="lead-list" id="lead-list"></div>
+    </section>
+
+    <!-- Done Section -->
+    <section class="card hidden" id="done-section">
+      <div class="done-inner">
+        <div class="done-icon">✓</div>
+        <h2>Scraping Complete!</h2>
+        <p id="done-message"></p>
+        <button class="btn-download" id="download-btn" onclick="downloadCSV()">
+          Download CSV
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
