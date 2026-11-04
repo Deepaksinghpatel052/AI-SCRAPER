@@ -1,11 +1,33 @@
 import anthropic
-from config.settings import ANTHROPIC_API_KEY
+from analyzer.claude_utils import extract_text
+from config.settings import ANTHROPIC_API_KEY, COMPANY_NAME, COMPANY_SERVICES
+
+# Strings Claude sometimes returns for "nothing to recommend" — normalize all
+# of these to a genuinely blank CSV cell.
+_BLANK_VALUES = {"", "none", "n/a", "na", "null", '""', "''"}
+
+# Example solution labels to anchor Claude's answer to concrete, sellable
+# services rather than vague advice. Not an exhaustive/enforced list — the
+# model may use another concise label if it fits the data better.
+SOLUTION_CATALOG = [
+    "New Website",
+    "Website Redesign",
+    "CRM System",
+    "CMS (content management system)",
+    "Booking / Management Software",
+    "Digital Marketing / SEO",
+    "Mobile App",
+    "Cloud Hosting Migration",
+    "Online Payment Integration",
+    "SSL / Website Security Fix",
+]
 
 
 class PitchGenerator:
     """
-    Generates a personalized Hindi opening pitch line for each business,
-    tailored to their specific GMB weaknesses.
+    Recommends which specific IT solution(s), from our service catalog, best
+    fit a business's identified problems — an internal note for the sales
+    team to act on, not a customer-facing script.
     """
 
     def __init__(self):
@@ -13,51 +35,73 @@ class PitchGenerator:
 
     def generate(self, lead: dict) -> str:
         """
-        Use Claude to write a personalized opening line for the sales rep.
-        The pitch is in Hindi, references the specific business, and creates
-        curiosity without revealing the full solution upfront.
+        Use Claude to recommend concrete IT solution(s) for this business,
+        based strictly on the data collected. Returns an empty string when
+        the data doesn't support a confident recommendation — better to leave
+        it blank than to guess, since this is used as an internal input for
+        further steps.
 
         Args:
             lead: Dictionary containing all collected and analyzed business data.
 
         Returns:
-            A 2-3 sentence Hindi opening pitch string.
+            A short comma-separated list of solution labels with a brief
+            reason each (e.g. "Website Redesign (site is outdated)"), or "".
         """
+        catalog = ", ".join(SOLUTION_CATALOG)
+
         prompt = f"""
-You are Deepak Patel, a sales representative for Limbu AI — an AI-powered Google My Business management tool.
+You are an IT solutions analyst for {COMPANY_NAME}, which offers: {COMPANY_SERVICES}.
 
-Write a personalized opening line in simple Hindi that you would use during a phone call or walk-in visit to this business.
+Based on the business profile below, recommend which specific IT solution(s) we could
+sell this business. Prefer a concise label from this catalog when it fits:
+{catalog}
+— or a different similarly concise label if none of those fit exactly.
 
-Requirements:
-- Mention the business name naturally
-- Reference their specific weakness (reviews, no website, no replies, etc.)
-- Create curiosity — do NOT reveal the solution yet
-- Keep it to 2-3 sentences maximum
-- Friendly and professional tone
+Rules:
+- Base every recommendation strictly on the data given below. Do not guess or invent
+  problems that aren't supported by the data.
+- Any field marked "Unknown" could not be verified — do not use it as evidence.
+- If the data is inconclusive, or you cannot confidently recommend anything, respond
+  with an empty string. An empty answer is the correct answer when unsure.
+- Keep it short: 1-3 solution labels, comma-separated, each followed by a 3-6 word
+  reason in parentheses. Example: "Website Redesign (site is outdated), CRM System (no lead tracking)"
+- No greetings, no customer-facing pitch language, no Hindi — this is an internal note.
 
 Business Details:
 - Name: {lead.get('name')}
-- Rating: {lead.get('rating', 'N/A')}
-- Total Reviews: {lead.get('total_reviews', 0)}
-- Has Website: {'Yes' if lead.get('has_website') else 'No'}
-- Review Replies: {lead.get('replies_found', 0)} out of {lead.get('reviews_checked', 0)} reviews
-- Identified Weakness: {lead.get('weakness_summary', '')}
+- Category: {lead.get('category')}
+- Has Website: {lead.get('has_website', False)}
+- Website Platform: {lead.get('website_platform', 'N/A')}
+- SSL/HTTPS: {self._fmt(lead.get('has_ssl'))}
+- Mobile-Friendly: {self._fmt(lead.get('is_mobile_friendly'))}
+- Page Load Time: {self._fmt(lead.get('page_load_ms'), ' ms')}
+- Has Contact Form: {self._fmt(lead.get('has_contact_form'))}
+- Identified Problem: {lead.get('weakness_summary', '')}
 
-Return ONLY the opening pitch text. No labels, no formatting.
+Respond with ONLY the recommendation text (or an empty string). No labels, no extra formatting.
 """
 
         try:
             message = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
+                model="claude-sonnet-5",
                 max_tokens=200,
+                thinking={"type": "disabled"},  # simple structured output — no reasoning needed
                 messages=[{"role": "user", "content": prompt}]
             )
-            return message.content[0].text.strip()
+            text = extract_text(message)
+            if text.lower() in _BLANK_VALUES:
+                return ""
+            return text
 
         except Exception:
-            # Fallback pitch if Claude call fails
-            return (
-                f"Namaste sir, main Deepak Patel bol raha hoon Limbu AI se. "
-                f"Maine {lead.get('name', 'aapke business')} ka Google page dekha — "
-                f"ek zaroori cheez dikhani thi jo seedha aapki business pe asar karti hai."
-            )
+            # If we can't call the model, we have no basis for a recommendation —
+            # leave it blank rather than guessing.
+            return ""
+
+    @staticmethod
+    def _fmt(value, unit: str = "") -> str:
+        """Render a tech-audit value; None means TechChecker couldn't verify it."""
+        if value is None:
+            return "Unknown (site unreachable/blocked)"
+        return f"{value}{unit}"

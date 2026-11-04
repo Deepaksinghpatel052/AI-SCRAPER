@@ -1,7 +1,11 @@
 """
-Limbu AI — Lead Scraper
-========================
+IT Lead Scraper
+================
 Async entry point for the lead generation pipeline.
+
+Finds businesses of any type with weak digital presence, identifies concrete
+problems in their online presence, and generates a personalized English
+IT-solution recommendation for each one — for an IT company's sales team.
 
 Each lead is processed and written to CSV immediately after completion —
 no need to wait for all results. Memory efficient for large datasets.
@@ -9,11 +13,12 @@ no need to wait for all results. Memory efficient for large datasets.
 Pipeline per lead:
   1. Fetch businesses from SerpAPI (async)
   2. Extract GMB profile data from results
-  3. Analyze review data
-  4. Detect social media by scraping website (async)
-  5. Claude identifies weaknesses and scores the lead
-  6. Claude generates a personalized Hindi pitch
-  7. Lead is written to CSV immediately (incremental save)
+  3. Detect social media by scraping website (async)
+  4. Audit website tech health — SSL, mobile-friendliness, speed, platform (async)
+  5. Analyze review reply rate
+  6. Claude identifies real business problems and scores the lead
+  7. Claude generates a personalized English IT-solution recommendation
+  8. Lead is written to CSV immediately (incremental save)
 
 Run:
   python main.py
@@ -34,19 +39,21 @@ from scraper.gmb_checker import GMBChecker
 from scraper.places_api import PlacesAPI
 from scraper.review_checker import ReviewChecker
 from scraper.social_checker import SocialChecker
+from scraper.tech_checker import TechChecker
 
 
 # CSV column order for the output file
 CSV_COLUMNS = [
     "priority_label", "priority_score",
-    "name", "category", "address",
+    "place_id", "name", "category", "address",
     "rating", "total_reviews",
     "has_website", "website",
-    "photo_count", "has_hours", "has_phone", "phone",
+    "has_ssl", "is_mobile_friendly", "website_platform",
+    "page_load_ms", "has_contact_form",
+    "photo_count", "has_phone", "phone",
     "social_media_count", "social_platforms_found",
-    "facebook", "instagram", "youtube",
-    "weakness_summary", "lead_summary", "personalized_pitch",
-    "gmb_url", "types", "open_now",
+    "weakness_summary", "personalized_solution",
+    "types", "open_now",
 ]
 
 
@@ -74,6 +81,7 @@ async def process_lead(
     session: aiohttp.ClientSession,
     gmb_checker: GMBChecker,
     social_chk: SocialChecker,
+    tech_chk: TechChecker,
     review_chk: ReviewChecker,
     analyzer: LLMAnalyzer,
     scorer: Scorer,
@@ -90,7 +98,10 @@ async def process_lead(
     # Step 2: Async scrape website for social media links
     social_data = await social_chk.check(session, gmb_data.get("website", ""))
 
-    # Step 3: Analyze review reply rate
+    # Step 3: Async audit website for technical health (SSL, mobile, speed, platform)
+    tech_data = await tech_chk.check(session, gmb_data.get("website", ""))
+
+    # Step 4: Analyze review reply rate
     raw_reviews = gmb_data.pop("raw_reviews", [])
     review_data = review_chk.check(biz["place_id"], raw_reviews=raw_reviews)
 
@@ -99,22 +110,22 @@ async def process_lead(
         **biz,
         **gmb_data,
         **social_data,
+        **tech_data,
         **review_data,
         "category": category,
     }
 
-    # Step 4: LLM weakness analysis
+    # Step 5: LLM weakness analysis
     analysis = analyzer.analyze(lead)
     lead["weakness_summary"] = analysis.get("weakness", "")
-    lead["lead_summary"]     = analysis.get("summary", "")
 
-    # Step 5: Priority scoring
+    # Step 6: Priority scoring
     score = scorer.score(lead)
     lead["priority_score"] = score
     lead["priority_label"] = scorer.priority_label(score)
 
-    # Step 6: Personalized pitch generation
-    lead["personalized_pitch"] = pitch_gen.generate(lead)
+    # Step 7: Personalized solution generation
+    lead["personalized_solution"] = pitch_gen.generate(lead)
 
     return lead
 
@@ -124,6 +135,7 @@ async def lead_generator(
     places_api: PlacesAPI,
     gmb_checker: GMBChecker,
     social_chk: SocialChecker,
+    tech_chk: TechChecker,
     review_chk: ReviewChecker,
     analyzer: LLMAnalyzer,
     scorer: Scorer,
@@ -155,7 +167,7 @@ async def lead_generator(
             # Process this lead fully before moving to the next
             lead = await process_lead(
                 biz, category, session,
-                gmb_checker, social_chk, review_chk,
+                gmb_checker, social_chk, tech_chk, review_chk,
                 analyzer, scorer, pitch_gen,
             )
 
@@ -165,13 +177,14 @@ async def lead_generator(
 
 async def main():
     print("=" * 55)
-    print("  Limbu AI — Lead Scraper  (Async Mode)")
+    print("  IT Lead Scraper  (Async Mode)")
     print("=" * 55)
 
     # Initialize pipeline components
     places_api  = PlacesAPI()
     gmb_checker = GMBChecker()
     social_chk  = SocialChecker()
+    tech_chk    = TechChecker()
     review_chk  = ReviewChecker()
     analyzer    = LLMAnalyzer()
     scorer      = Scorer()
@@ -193,7 +206,7 @@ async def main():
     async with aiohttp.ClientSession() as session:
 
         async for lead in lead_generator(
-            session, places_api, gmb_checker, social_chk,
+            session, places_api, gmb_checker, social_chk, tech_chk,
             review_chk, analyzer, scorer, pitch_gen,
         ):
             # Save each lead to CSV immediately — no memory accumulation
